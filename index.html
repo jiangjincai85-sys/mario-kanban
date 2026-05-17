@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>项目管理看板 · Mario Claw</title>
+<style>
+:root {
+  --bg: #080b12; --surface: #111827; --surface2: #1a2235;
+  --border: #1e2d4a; --border-light: #263555;
+  --text: #e5eaf2; --text2: #8895b3; --text3: #4a5578;
+  --blue: #5b8af7; --green: #34d399; --yellow: #fbbf24;
+  --orange: #f97316; --red: #f87171; --purple: #a78bfa;
+  --cyan: #22d3ee; --pink: #f472b6;
+  --radius: 12px; --radius-sm: 8px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+  background: var(--bg); color: var(--text); min-height: 100vh; font-size: 14px;
+}
+
+/* ====== TOP BAR ====== */
+.top-bar {
+  background: linear-gradient(180deg, rgba(17,24,39,0.98) 0%, var(--bg) 100%);
+  border-bottom: 1px solid var(--border); padding: 16px 28px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  flex-wrap: wrap; position: sticky; top: 0; z-index: 100;
+}
+.top-bar h1 { font-size: 1.15em; font-weight: 700; white-space: nowrap; }
+.top-bar .sub { font-size: 0.75em; color: var(--text3); margin-left: 8px; }
+.top-bar-right { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.top-badge {
+  padding: 4px 10px; border-radius: 6px; font-size: 0.7em; font-weight: 600;
+  display: flex; align-items: center; gap: 4px; white-space: nowrap;
+}
+.tb-live { background: rgba(52,211,153,0.1); color: var(--green); }
+.tb-live .pulse { width: 6px; height: 6px; background: var(--green); border-radius: 50%; animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100% { opacity:1 } 50% { opacity:0.3 } }
+.tb-time { background: rgba(91,138,247,0.08); color: var(--blue); }
+
+/* ====== KPI DASHBOARD ====== */
+.kpi-row {
+  max-width: 1320px; margin: 20px auto 0; padding: 0 28px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+}
+@media (max-width: 800px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+.kpi-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 6px;
+}
+.kpi-label { font-size: 0.72em; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; }
+.kpi-value { font-size: 1.8em; font-weight: 800; line-height: 1; }
+.kpi-sub { font-size: 0.7em; color: var(--text3); margin-top: 2px; }
+.kpi-progress { height: 4px; background: var(--border); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+.kpi-progress-bar { height: 100%; border-radius: 2px; transition: width 0.6s ease; }
+.kpi-ok { color: var(--green); } .kpi-ok .kpi-progress-bar { background: var(--green); }
+.kpi-warn { color: var(--yellow); } .kpi-warn .kpi-progress-bar { background: var(--yellow); }
+.kpi-danger { color: var(--red); } .kpi-danger .kpi-progress-bar { background: var(--red); }
+.kpi-info { color: var(--blue); } .kpi-info .kpi-progress-bar { background: var(--blue); }
+
+/* ====== CONTROLS ====== */
+.controls {
+  max-width: 1320px; margin: 16px auto 0; padding: 0 28px;
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+}
+.view-tabs { display: flex; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.view-tab {
+  padding: 8px 16px; font-size: 0.78em; font-weight: 600; cursor: pointer;
+  color: var(--text2); transition: all 0.15s; border: none; background: none;
+}
+.view-tab:hover { color: var(--text); }
+.view-tab.active { background: var(--blue); color: #fff; }
+.filter-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+.filter-tag {
+  padding: 5px 10px; border-radius: 5px; font-size: 0.68em; font-weight: 600;
+  cursor: pointer; border: 1px solid var(--border); color: var(--text2); background: var(--surface);
+  transition: all 0.15s; white-space: nowrap;
+}
+.filter-tag:hover { border-color: var(--blue); color: var(--text); }
+.filter-tag.active { background: rgba(91,138,247,0.15); border-color: var(--blue); color: var(--blue); }
+.search-box {
+  padding: 6px 12px; border-radius: var(--radius-sm); font-size: 0.75em;
+  background: var(--surface); border: 1px solid var(--border); color: var(--text);
+  outline: none; width: 160px;
+}
+.search-box:focus { border-color: var(--blue); }
+.search-box::placeholder { color: var(--text3); }
+
+/* ====== MAIN CONTENT ====== */
+.main {
+  max-width: 1320px; margin: 16px auto; padding: 0 28px 60px;
+}
+
+/* --- Kanban View --- */
+.board { display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; }
+@media (max-width: 900px) { .board { flex-direction: column; } }
+.column {
+  flex: 1; min-width: 260px; background: var(--surface);
+  border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden;
+}
+.col-hd { padding: 12px 16px; font-weight: 700; font-size: 0.78em; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
+.col-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.col-count { margin-left: auto; font-size: 0.78em; color: var(--text3); font-weight: 400; }
+.col-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+
+.card {
+  background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 14px; transition: all 0.2s; cursor: default;
+}
+.card:hover { border-color: rgba(91,138,247,0.25); box-shadow: 0 2px 12px rgba(0,0,0,0.3); }
+.card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.card-health { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.health-ok { background: var(--green); }
+.health-at-risk { background: var(--yellow); animation: pulse 1.5s infinite; }
+.health-blocked { background: var(--red); animation: pulse 1s infinite; }
+.card-title { font-weight: 700; font-size: 0.85em; flex: 1; }
+
+.card-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
+.card-tag { padding: 2px 7px; border-radius: 4px; font-size: 0.64em; font-weight: 600; }
+.p-S\\+ { background: rgba(248,113,113,0.12); color: var(--red); }
+.p-高 { background: rgba(249,115,22,0.12); color: var(--orange); }
+.p-中 { background: rgba(91,138,247,0.12); color: var(--blue); }
+.p-低 { background: rgba(74,84,112,0.12); color: var(--text3); }
+
+.card-bar-wrap { margin: 6px 0; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.card-bar { height: 100%; border-radius: 3px; transition: width 0.5s; }
+.bar-ok { background: var(--green); } .bar-mid { background: var(--yellow); } .bar-low { background: var(--red); }
+
+.card-meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: 0.7em; color: var(--text2); margin-top: 4px; }
+.card-meta-item { white-space: nowrap; }
+
+.card-metrics { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(30,45,74,0.4); display: flex; flex-wrap: wrap; gap: 6px; }
+.card-metric { font-size: 0.66em; color: var(--text2); }
+.card-metric strong { color: var(--text); }
+
+.card-decisions { margin-top: 6px; }
+.card-dec-tgl { font-size: 0.68em; color: var(--text3); cursor: pointer; user-select: none; }
+.card-dec-tgl:hover { color: var(--blue); }
+.card-dec-box { display: none; margin-top: 4px; font-size: 0.66em; color: var(--text2); padding-left: 8px; border-left: 2px solid var(--border); }
+.card-dec-box.show { display: block; }
+.card-dec-box div { margin-bottom: 3px; }
+
+.card-live { margin-top: 6px; padding: 5px 8px; background: rgba(34,211,238,0.04); border-radius: 5px; font-size: 0.65em; color: var(--cyan); display: flex; gap: 10px; flex-wrap: wrap; }
+.card-live strong { color: var(--text); }
+
+.empty { padding: 30px 16px; text-align: center; color: var(--text3); font-size: 0.78em; }
+
+/* --- Gantt View --- */
+.gantt-wrap { overflow-x: auto; }
+.gantt-table { width: 100%; min-width: 800px; border-collapse: collapse; }
+.gantt-table th { text-align: left; padding: 10px 12px; font-size: 0.72em; color: var(--text2); border-bottom: 1px solid var(--border); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
+.gantt-table td { padding: 8px 12px; border-bottom: 1px solid rgba(30,45,74,0.3); font-size: 0.8em; white-space: nowrap; }
+.gantt-table tr:hover td { background: rgba(91,138,247,0.03); }
+.gantt-bar-wrap { position: relative; height: 20px; min-width: 200px; }
+.gantt-line { position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: var(--border); transform: translateY(-50%); }
+.gantt-bar { position: absolute; top: 2px; height: 16px; border-radius: 3px; opacity: 0.85; min-width: 24px; }
+.gantt-bar:hover { opacity: 1; }
+.gantt-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--red); opacity: 0.6; }
+
+/* --- List View --- */
+.list-table { width: 100%; border-collapse: collapse; }
+.list-table th { text-align: left; padding: 10px 12px; font-size: 0.72em; color: var(--text2); border-bottom: 1px solid var(--border); font-weight: 600; cursor: pointer; user-select: none; }
+.list-table th:hover { color: var(--text); }
+.list-table td { padding: 8px 12px; border-bottom: 1px solid rgba(30,45,74,0.3); font-size: 0.78em; }
+.list-table tr:hover td { background: rgba(91,138,247,0.03); }
+.list-status { padding: 2px 8px; border-radius: 4px; font-size: 0.75em; font-weight: 600; }
+.ls-active { background: rgba(34,211,238,0.12); color: var(--cyan); }
+.ls-done { background: rgba(52,211,153,0.12); color: var(--green); }
+.ls-paused { background: rgba(251,191,36,0.12); color: var(--yellow); }
+.ls-pending { background: rgba(74,84,112,0.12); color: var(--text3); }
+.list-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; min-width: 60px; }
+.list-bar-inner { height: 100%; border-radius: 3px; background: var(--blue); transition: width 0.4s; }
+
+/* --- Footer --- */
+.footer {
+  max-width: 1320px; margin: 0 auto; padding: 0 28px 40px;
+  text-align: center; font-size: 0.65em; color: var(--text3);
+}
+</style>
+</head>
+<body>
+
+<!-- ====== TOP BAR ====== -->
+<div class="top-bar">
+  <div>
+    <h1>📋 项目管理看板<span class="sub" id="headerWeek">W21 · 9 个项目</span></h1>
+  </div>
+  <div class="top-bar-right">
+    <span class="top-badge tb-live"><span class="pulse"></span> 实时更新中</span>
+    <span class="top-badge tb-time" id="headerTime">🔄 更新中...</span>
+  </div>
+</div>
+
+<!-- ====== KPI DASHBOARD ====== -->
+<div class="kpi-row">
+  <div class="kpi-card kpi-info">
+    <div class="kpi-label">📊 项目完成率</div>
+    <div class="kpi-value" id="kpi-rate">22%</div>
+    <div class="kpi-sub" id="kpi-rate-sub">2/9 已完成</div>
+    <div class="kpi-progress"><div class="kpi-progress-bar" id="kpi-rate-bar" style="width:22%"></div></div>
+  </div>
+  <div class="kpi-card kpi-info">
+    <div class="kpi-label">🔄 进行中</div>
+    <div class="kpi-value" id="kpi-active">6</div>
+    <div class="kpi-sub" id="kpi-active-sub">个活跃项目</div>
+  </div>
+  <div class="kpi-card" id="kpi-risk-card">
+    <div class="kpi-label">⚠️ 需关注</div>
+    <div class="kpi-value" id="kpi-risk">0</div>
+    <div class="kpi-sub" id="kpi-risk-sub">个有风险</div>
+  </div>
+  <div class="kpi-card kpi-ok">
+    <div class="kpi-label">✅ 任务进度</div>
+    <div class="kpi-value" id="kpi-tasks">20%</div>
+    <div class="kpi-sub" id="kpi-tasks-sub">9/44 已完成</div>
+    <div class="kpi-progress"><div class="kpi-progress-bar" id="kpi-tasks-bar" style="width:20%"></div></div>
+  </div>
+</div>
+
+<!-- ====== CONTROLS ====== -->
+<div class="controls">
+  <div class="view-tabs">
+    <button class="view-tab active" data-view="kanban" onclick="switchView('kanban')">📋 看板</button>
+    <button class="view-tab" data-view="gantt" onclick="switchView('gantt')">📅 甘特图</button>
+    <button class="view-tab" data-view="list" onclick="switchView('list')">📊 列表</button>
+  </div>
+  <div class="filter-group">
+    <span class="filter-tag active" data-filter="all" onclick="filterBy('status','all',this)">全部状态</span>
+    <span class="filter-tag" data-filter="进行中" onclick="filterBy('status','进行中',this)">进行中</span>
+    <span class="filter-tag" data-filter="已完成" onclick="filterBy('status','已完成',this)">已完成</span>
+    <span class="filter-tag" data-filter="待启动" onclick="filterBy('status','待启动',this)">待启动</span>
+    <span class="filter-tag" data-filter="暂停" onclick="filterBy('status','暂停',this)">暂停</span>
+  </div>
+  <input type="text" class="search-box" placeholder="🔍 搜索项目..." oninput="applySearch(this.value)">
+</div>
+
+<!-- ====== MAIN CONTENT ====== -->
+<div class="main">
+  <div id="view-kanban" class="board"></div>
+  <div id="view-gantt" class="gantt-wrap" style="display:none;"></div>
+  <div id="view-list" style="display:none;"></div>
+</div>
+
+<div class="footer">数据每 30 秒自动刷新 · 数据源: projects/*.md + project-stats.json</div>
+
+<script>
+// ==================== GLOBAL STATE ====================
+let data = null;
+let currentView = 'kanban';
+let currentFilter = { status: 'all' };
+let searchQuery = '';
+let refreshTimer = null;
+
+// ==================== HELPERS ====================
+function priorityCls(p) { return 'p-' + p.replace('+', '\\+'); }
+function statusCls(s) { return { '进行中': 'ls-active', '已完成': 'ls-done', '暂停': 'ls-paused', '待启动': 'ls-pending' }[s] || 'ls-pending'; }
+function healthCls(h) { return { 'ok': 'health-ok', 'at-risk': 'health-at-risk', 'blocked': 'health-blocked' }[h] || ''; }
+function barColor(pct) { return pct >= 80 ? 'bar-ok' : pct >= 30 ? 'bar-mid' : 'bar-low'; }
+function colorFromStr(str, saturation = 0.7) {
+  let hash = 0; for (let i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash);
+  return `hsl(${hash % 360}, ${saturation * 100}%, 60%)`;
+}
+function dateLabel(start, deadline) {
+  if (!start && !deadline) return '';
+  if (start && !deadline) return start + ' ~';
+  if (start && deadline) return start + ' → ' + deadline;
+  return '';
+}
+function daysRemaining(d) { return d === null || d === undefined ? null : d; }
+function daysText(d) {
+  if (d === null || d === undefined) return '';
+  if (d < 0) return `已逾期 ${Math.abs(d)} 天`;
+  if (d === 0) return '今日截止';
+  return `剩余 ${d} 天`;
+}
+function isoToShort(iso) { return iso ? iso.slice(0, 10) : ''; }
+
+// ==================== DATA FETCH ====================
+async function fetchData() {
+  try {
+    const resp = await fetch('kanban-data.json?_=' + Date.now());
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    data = await resp.json();
+    renderAll();
+  } catch(e) {
+    console.warn('数据加载失败:', e.message);
+    document.getElementById('headerTime').textContent = '⚠️ 数据加载失败';
+  }
+}
+
+// ==================== RENDER ALL ====================
+function renderAll() {
+  if (!data) return;
+  renderKPI();
+  document.getElementById('headerWeek').textContent = 
+    `${data.meta.week} · ${data.meta.projects_total} 个项目`;
+  document.getElementById('headerTime').textContent = 
+    '🔄 更新于 ' + data.meta.updated;
+  renderCurrentView();
+}
+
+// ==================== KPI ====================
+function renderKPI() {
+  const k = data.kpi;
+  document.getElementById('kpi-rate').textContent = k.completion_rate + '%';
+  document.getElementById('kpi-rate-sub').textContent = `${data.meta.done}/${data.meta.projects_total} 已完成`;
+  document.getElementById('kpi-rate-bar').style.width = k.completion_rate + '%';
+  document.getElementById('kpi-active').textContent = k.active_count;
+  document.getElementById('kpi-active-sub').textContent = `${k.active_count} 个活跃项目`;
+  document.getElementById('kpi-risk').textContent = k.at_risk + k.blocked;
+  document.getElementById('kpi-risk-sub').textContent = k.blocked > 0 ? `${k.blocked} 个已阻塞` : '无风险';
+  document.getElementById('kpi-tasks').textContent = k.task_progress + '%';
+  document.getElementById('kpi-tasks-sub').textContent = `${k.done_tasks}/${k.total_tasks} 已完成`;
+  document.getElementById('kpi-tasks-bar').style.width = k.task_progress + '%';
+  
+  const riskCard = document.getElementById('kpi-risk-card');
+  const totalRisk = k.at_risk + k.blocked;
+  riskCard.className = 'kpi-card ' + (totalRisk > 0 ? 'kpi-danger' : 'kpi-ok');
+}
+
+// ==================== FILTERING ====================
+function getFiltered() {
+  let projects = data.projects;
+  if (currentFilter.status && currentFilter.status !== 'all') {
+    projects = projects.filter(p => p.status === currentFilter.status);
+  }
+  if (searchQuery) {
+    const q = searchQuery.toLowerCase();
+    projects = projects.filter(p => 
+      p.name.toLowerCase().includes(q) || 
+      p.owner.toLowerCase().includes(q) ||
+      p.type.toLowerCase().includes(q)
+    );
+  }
+  return projects;
+}
+
+function filterBy(type, value, el) {
+  currentFilter[type] = value;
+  document.querySelectorAll('.filter-tag[data-filter]').forEach(t => t.classList.remove('active'));
+  if (el) el.classList.add('active');
+  if (!el) {
+    const first = document.querySelector('.filter-tag[data-filter="all"]');
+    if (first) first.classList.add('active');
+  }
+  renderCurrentView();
+}
+
+function applySearch(q) {
+  searchQuery = q;
+  renderCurrentView();
+}
+
+// ==================== VIEW SWITCHING ====================
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll('.view-tab').forEach(t => t.classList.remove('active'));
+  document.querySelector(`.view-tab[data-view="${view}"]`).classList.add('active');
+  renderCurrentView();
+}
+
+function renderCurrentView() {
+  document.getElementById('view-kanban').style.display = currentView === 'kanban' ? 'flex' : 'none';
+  document.getElementById('view-gantt').style.display = currentView === 'gantt' ? 'block' : 'none';
+  document.getElementById('view-list').style.display = currentView === 'list' ? 'block' : 'none';
+  
+  if (currentView === 'kanban') renderKanban();
+  else if (currentView === 'gantt') renderGantt();
+  else if (currentView === 'list') renderList();
+}
+
+// ==================== KANBAN VIEW ====================
+function renderKanban() {
+  const projects = getFiltered();
+  const cols = { '进行中': [], '已完成': [], '暂停': [], '待启动': [] };
+  projects.forEach(p => { if (cols[p.status]) cols[p.status].push(p); });
+  
+  const colConfig = [
+    { key: '进行中', icon: '🟢', dot: '#22d3ee' },
+    { key: '已完成', icon: '✅', dot: '#34d399' },
+    { key: '暂停',   icon: '⏸️', dot: '#fbbf24' },
+    { key: '待启动', icon: '📌', dot: '#4a5578' },
+  ];
+  
+  let html = '';
+  for (const cfg of colConfig) {
+    const items = cols[cfg.key] || [];
+    html += `<div class="column">
+      <div class="col-hd">
+        <span class="col-dot" style="background:${cfg.dot}"></span>
+        ${cfg.icon} ${cfg.key}
+        <span class="col-count">${items.length}</span>
+      </div>
+      <div class="col-body">`;
+    
+    if (items.length === 0) {
+      html += '<div class="empty">—</div>';
+    } else {
+      for (const p of items) html += renderCard(p);
+    }
+    html += '</div></div>';
+  }
+  
+  document.getElementById('view-kanban').innerHTML = html;
+  
+  // 绑定决策展开事件
+  document.querySelectorAll('.card-dec-tgl').forEach(el => {
+    el.addEventListener('click', function() {
+      const box = this.nextElementSibling;
+      box.classList.toggle('show');
+      this.textContent = box.classList.contains('show') ? '▼ 收起' : '▶ 决策 (' + this.dataset.count + ')';
+    });
+  });
+}
+
+function renderCard(p) {
+  const prog = p.progress_pct;
+  const barCls = barColor(prog);
+  const health = healthCls(p.health);
+  const metricItems = p.metrics.slice(0, 3)
+    .filter(m => m.label && m.label !== ':------')
+    .map(m => `<span class="card-metric">${m.label}: <strong>${m.value || '—'}</strong></span>`).join('');
+  
+  const decCount = p.decisions.filter(d => d.content && d.content !== '—').length;
+  let decHtml = '';
+  if (decCount > 0) {
+    const decItems = p.decisions.filter(d => d.content && d.content !== '—').slice(0, 3)
+      .map(d => `<div>${d.date} · ${d.content}</div>`).join('');
+    decHtml = `<div class="card-decisions">
+      <span class="card-dec-tgl" data-count="${decCount}">▶ 决策 (${decCount})</span>
+      <div class="card-dec-box">${decItems}</div>
+    </div>`;
+  }
+  
+  const liveHtml = p.stats && p.stats.calls > 0 ? 
+    `<div class="card-live">📞 调用 <strong>${p.stats.calls}</strong> 次 | 📆 ${p.stats.last_activity || '—'}</div>` : '';
+  
+  const days = daysRemaining(p.remaining_days);
+  const daysStr = days !== null ? `<span class="card-meta-item" style="color:${days < 0 ? 'var(--red)' : days <= 3 ? 'var(--yellow)' : 'var(--text2)'}">⏰ ${daysText(days)}</span>` : '';
+  
+  return `<div class="card" style="border-left: 3px solid ${p.color || '#4a5578'}">
+    <div class="card-top">
+      ${health ? `<span class="card-health ${health}"></span>` : ''}
+      <span class="card-title">${p.name}</span>
+    </div>
+    <div class="card-tags">
+      <span class="card-tag ${priorityCls(p.priority)}">${p.priority}</span>
+      ${p.owner ? `<span class="card-tag" style="background:rgba(74,84,112,0.12);color:var(--text2)">👤 ${p.owner}</span>` : ''}
+      ${p.tasks_total > 0 ? `<span class="card-tag" style="background:rgba(251,191,36,0.1);color:var(--yellow)">📝 ${p.tasks_done}/${p.tasks_total}</span>` : ''}
+      ${p.type ? `<span class="card-tag" style="background:rgba(91,138,247,0.06);color:var(--text3)">${p.type}</span>` : ''}
+    </div>
+    <div class="card-bar-wrap"><div class="card-bar ${barCls}" style="width:${prog}%"></div></div>
+    <div class="card-meta">
+      ${dateLabel(p.start_date, p.deadline) ? `<span class="card-meta-item">📅 ${dateLabel(p.start_date, p.deadline)}</span>` : ''}
+      ${daysStr}
+    </div>
+    ${metricItems ? `<div class="card-metrics">${metricItems}</div>` : ''}
+    ${liveHtml}
+    ${decHtml}
+  </div>`;
+}
+
+// ==================== GANTT VIEW ====================
+function renderGantt() {
+  const projects = getFiltered().filter(p => p.start_date);
+  if (projects.length === 0) {
+    document.getElementById('view-gantt').innerHTML = '<div class="empty">暂无有日期的项目</div>';
+    return;
+  }
+  
+  // 计算时间范围
+  let minDate = null, maxDate = null;
+  projects.forEach(p => {
+    if (p.start_date) { const d = new Date(p.start_date); if (!minDate || d < minDate) minDate = d; }
+    if (p.deadline) { const d = new Date(p.deadline); if (!maxDate || d > maxDate) maxDate = d; }
+  });
+  if (!maxDate) maxDate = new Date();
+  maxDate = new Date(maxDate.getTime() + 7 * 86400000); // +7 days padding
+  if (!minDate) minDate = new Date();
+  minDate = new Date(minDate.getTime() - 7 * 86400000);
+  
+  const totalDays = (maxDate - minDate) / 86400000;
+  const today = new Date();
+  const todayPct = Math.max(0, Math.min(100, (today - minDate) / 86400000 / totalDays * 100));
+  
+  // 生成月份标记
+  const months = [];
+  let cursor = new Date(minDate.getFullYear(), minDate.getMonth(), 1);
+  while (cursor <= maxDate) {
+    months.push(new Date(cursor));
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  
+  let html = '<table class="gantt-table"><thead><tr><th style="width:160px">项目</th><th style="width:70px">进度</th>';
+  for (const m of months) {
+    html += `<th style="text-align:center">${m.getMonth()+1}月</th>`;
+  }
+  html += '</tr></thead><tbody>';
+  
+  for (const p of projects) {
+    const start = p.start_date ? new Date(p.start_date) : minDate;
+    const end = p.deadline ? new Date(p.deadline) : maxDate;
+    const startPct = Math.max(0, (start - minDate) / 86400000 / totalDays * 100);
+    const endPct = Math.min(100, (end - minDate) / 86400000 / totalDays * 100);
+    const width = Math.max(2, endPct - startPct);
+    const color = p.color || colorFromStr(p.name);
+    const prog = p.progress_pct;
+    const health = p.health;
+    const healthEmoji = health === 'blocked' ? '🔴' : health === 'at-risk' ? '🟡' : '🟢';
+    
+    html += `<tr>
+      <td style="font-weight:600">${healthEmoji} ${p.name}</td>
+      <td>
+        <div class="list-bar" style="width:50px"><div class="list-bar-inner" style="width:${prog}%;background:${color}"></div></div>
+        <span style="font-size:0.7em;color:var(--text3)">${prog}%</span>
+      </td>`;
+    
+    for (const m of months) {
+      const mStart = new Date(m);
+      const mEnd = new Date(m.getFullYear(), m.getMonth() + 1, 0);
+      html += '<td style="position:relative;min-width:60px">';
+      html += `<div class="gantt-bar-wrap">`;
+      html += `<div class="gantt-line"></div>`;
+      if (today >= mStart && today <= mEnd) {
+        html += `<div class="gantt-today" style="left:${todayPct}%"></div>`;
+      }
+      if (start <= mEnd && end >= mStart) {
+        const barStart = start <= mStart ? 0 : Math.max(0, (start - mStart) / 86400000 / 30 * 100);
+        const barEnd = end >= mEnd ? 100 : Math.min(100, (end - mStart) / 86400000 / 30 * 100);
+        html += `<div class="gantt-bar" style="left:${barStart}%;width:${barEnd - barStart}%;background:${color}" title="${p.name}: ${p.start_date || '?'} → ${p.deadline || '?'}"></div>`;
+      }
+      html += '</div></td>';
+    }
+    html += '</tr>';
+  }
+  
+  html += '</tbody></table>';
+  document.getElementById('view-gantt').innerHTML = html;
+}
+
+// ==================== LIST VIEW ====================
+function renderList() {
+  const projects = getFiltered();
+  if (projects.length === 0) {
+    document.getElementById('view-list').innerHTML = '<div class="empty">没有匹配的项目</div>';
+    return;
+  }
+  
+  let html = `<table class="list-table">
+    <thead><tr>
+      <th>项目名</th><th>状态</th><th>优先级</th><th>负责人</th>
+      <th>进度</th><th>任务</th><th>时间</th><th>健康</th>
+    </tr></thead><tbody>`;
+  
+  for (const p of projects) {
+    const healthEmoji = p.health === 'blocked' ? '🔴' : p.health === 'at-risk' ? '🟡' : '🟢';
+    const color = p.color || '#5b8af7';
+    const days = daysRemaining(p.remaining_days);
+    html += `<tr>
+      <td style="font-weight:600"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:6px;vertical-align:middle"></span>${p.name}</td>
+      <td><span class="list-status ${statusCls(p.status)}">${p.status}</span></td>
+      <td><span class="card-tag ${priorityCls(p.priority)}">${p.priority}</span></td>
+      <td style="color:var(--text2);font-size:0.75em">${p.owner || '—'}</td>
+      <td>
+        <div class="list-bar"><div class="list-bar-inner" style="width:${p.progress_pct}%;background:${color}"></div></div>
+        <span style="font-size:0.7em;color:var(--text3)">${p.progress_pct}%</span>
+      </td>
+      <td style="font-size:0.75em;color:var(--text2)">${p.tasks_done}/${p.tasks_total}</td>
+      <td style="font-size:0.72em;color:var(--text2)">${dateLabel(p.start_date, p.deadline) || '—'}</td>
+      <td>${healthEmoji} ${p.health === 'ok' ? '正常' : p.health === 'at-risk' ? '关注' : '阻塞'}</td>
+    </tr>`;
+  }
+  
+  html += '</tbody></table>';
+  document.getElementById('view-list').innerHTML = html;
+}
+
+// ==================== INIT ====================
+async function init() {
+  await fetchData();
+  // 每 30 秒自动刷新
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(fetchData, 30000);
+}
+
+init();
+</script>
+</body>
+</html>
